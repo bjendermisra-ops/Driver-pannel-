@@ -1,0 +1,651 @@
+<!-- 
+  FILENAME: delivery.html
+  APPLICATION: Foodie World (Delivery Partner)
+  VERSION: Stable 2.0 (White Screen Fix)
+  LOGIC: Loader -> Auth/App Decision -> UI Render
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FW Delivery | Partner App</title>
+
+    <!-- FONTS & ICONS -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --primary: #2979FF;  /* Bright Blue */
+            --primary-dark: #1565C0;
+            --accent: #00E676;   /* Success Green */
+            --danger: #FF1744;   /* Red */
+            --warning: #FFAB00;  /* Amber */
+            --bg: #F5F7FA;
+            --white: #FFFFFF;
+            --text-main: #37474F;
+            --text-light: #90A4AE;
+            --nav-height: 65px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Roboto', sans-serif; }
+        body { background: var(--bg); color: var(--text-main); min-height: 100vh; padding-bottom: calc(var(--nav-height) + 20px); }
+
+        /* --- UTILS --- */
+        .hide { display: none !important; }
+        .flex { display: flex; align-items: center; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; }
+        .grid { display: grid; gap: 10px; }
+        
+        /* --- BUTTONS --- */
+        .btn { width: 100%; border: none; padding: 15px; border-radius: 8px; font-weight: 700; text-transform: uppercase; cursor: pointer; transition: 0.2s; font-size: 0.95rem; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        .btn:active { transform: scale(0.98); }
+        .btn-brand { background: var(--primary); color: white; box-shadow: 0 4px 12px rgba(41, 121, 255, 0.3); }
+        .btn-success { background: var(--accent); color: var(--text-main); font-weight: 900; box-shadow: 0 4px 12px rgba(0, 230, 118, 0.3); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-outline { background: transparent; border: 2px solid #ddd; color: var(--text-main); }
+
+        /* --- LOADER (DEFAULT VISIBLE) --- */
+        #loading-screen { position: fixed; inset: 0; background: var(--white); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s; }
+        .spinner { width: 50px; height: 50px; border: 5px solid #eee; border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        /* --- AUTH SCREEN --- */
+        #auth-screen { position: fixed; inset: 0; background: var(--white); z-index: 5000; padding: 30px; overflow-y: auto; display: none; /* JS toggles flex */ flex-direction: column; justify-content: center; }
+        .auth-logo { text-align: center; margin-bottom: 40px; }
+        .input-group { margin-bottom: 15px; }
+        .inp { width: 100%; padding: 15px; background: #F5F7FA; border: 1px solid #E0E0E0; border-radius: 10px; outline: none; font-size: 1rem; transition: 0.3s; }
+        .inp:focus { border-color: var(--primary); background: white; }
+
+        /* --- STATUS GUARD --- */
+        #status-guard { position: fixed; inset: 0; background: white; z-index: 4000; padding: 30px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        
+        /* --- MAIN HEADER --- */
+        .app-header { background: var(--white); padding: 15px 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); position: sticky; top: 0; z-index: 1000; }
+        .status-badge { padding: 6px 12px; border-radius: 20px; font-weight: 800; font-size: 0.8rem; display: flex; align-items: center; gap: 6px; cursor: pointer; transition: 0.3s; }
+        .st-online { background: #E8F5E9; color: #2E7D32; border: 1px solid #A5D6A7; }
+        .st-offline { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; }
+        .led { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+
+        /* --- STATS BAR --- */
+        .stats-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px; }
+        .stat-item { background: #E3F2FD; border: 1px solid #BBDEFB; padding: 12px; border-radius: 12px; text-align: center; }
+        .stat-num { font-size: 1.4rem; font-weight: 900; color: var(--primary-dark); }
+        .stat-lbl { font-size: 0.7rem; color: #546E7A; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+
+        /* --- ORDERS --- */
+        .feed-container { padding: 20px 15px; }
+        .order-card { background: white; border-radius: 16px; padding: 18px; box-shadow: 0 4px 6px rgba(0,0,0,0.02); margin-bottom: 15px; position: relative; border-left: 6px solid #ccc; cursor: pointer; active: scale(0.98); transition: 0.2s; }
+        
+        .b-pending, .b-cooking { border-color: var(--warning); }
+        .b-driver_assigned { border-color: var(--primary); }
+        .b-picked_up { border-color: var(--primary-dark); }
+        .b-out_for_delivery { border-color: #7B1FA2; } /* Deep Purple */
+        .b-completed { border-color: var(--accent); opacity: 0.7; }
+
+        .tag { background: #eee; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #666; }
+        .tag-cod { background: #FFF8E1; color: #FF6F00; border: 1px solid #FFE082; }
+
+        /* --- MODAL (KUNDLI) --- */
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 3000; opacity: 0; pointer-events: none; transition: 0.3s; display: flex; flex-direction: column; justify-content: flex-end; }
+        .modal.open { opacity: 1; pointer-events: all; }
+        .modal-card { background: #f0f2f5; height: 92vh; width: 100%; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+        
+        .m-header { background: white; padding: 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; }
+        .m-scroll { flex: 1; overflow-y: auto; padding: 20px; }
+        .m-footer { background: white; padding: 20px; border-top: 1px solid #eee; }
+
+        .detail-box { background: white; border-radius: 12px; padding: 15px; margin-bottom: 15px; border: 1px solid #eee; }
+        .label { font-size: 0.7rem; color: #888; font-weight: 700; text-transform: uppercase; margin-bottom: 5px; }
+
+        /* --- NAV BAR --- */
+        .nav { position: fixed; bottom: 0; width: 100%; height: var(--nav-height); background: white; border-top: 1px solid #eee; display: flex; z-index: 1000; }
+        .nav-link { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #B0BEC5; font-size: 0.75rem; transition: 0.2s; cursor: pointer; }
+        .nav-link.active { color: var(--primary); background: #f9fcff; }
+        .nav-link i { font-size: 1.5rem; margin-bottom: 3px; }
+
+        #toast { position: fixed; top: 30px; left: 50%; transform: translateX(-50%); background: #323232; color: white; padding: 12px 25px; border-radius: 50px; font-size: 0.9rem; z-index: 6000; opacity: 0; transition: 0.3s; pointer-events: none; box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        #toast.show { opacity: 1; top: 40px; }
+        
+    </style>
+</head>
+<body>
+
+    <!-- 0. LOADER (Visible on load) -->
+    <div id="loading-screen">
+        <div class="spinner"></div>
+        <p style="margin-top:15px; font-weight:600; color:#555;">Connecting to Base...</p>
+    </div>
+
+    <!-- 1. LOGIN / SIGNUP SCREEN -->
+    <div id="auth-screen">
+        <div class="auth-logo">
+            <i class="fa-solid fa-motorcycle" style="font-size:3rem; color:var(--primary);"></i>
+            <h2 style="margin-top:10px;">Delivery Partner</h2>
+            <p style="color:#888;">Foodie World Logistics</p>
+        </div>
+
+        <div id="frm-login">
+            <div class="input-group">
+                <input type="email" id="l-email" class="inp" placeholder="Registered Email">
+            </div>
+            <div class="input-group">
+                <input type="password" id="l-pass" class="inp" placeholder="Password">
+            </div>
+            <button class="btn btn-brand" onclick="appLogin()">Start Shift</button>
+            <div style="text-align:center; margin-top:20px; color:var(--primary); font-weight:700; cursor:pointer;" onclick="toggleForm('signup')">Join the Fleet</div>
+        </div>
+
+        <div id="frm-signup" class="hide">
+            <div class="grid">
+                <input type="text" id="s-name" class="inp" placeholder="Official Name">
+                <input type="text" id="s-phone" class="inp" placeholder="Mobile Number">
+                <input type="email" id="s-email" class="inp" placeholder="Email Address">
+                <input type="text" id="s-pan" class="inp" placeholder="PAN Number">
+                <input type="text" id="s-vnum" class="inp" placeholder="Vehicle Number">
+                <input type="password" id="s-pass" class="inp" placeholder="Set Password">
+            </div>
+            <button class="btn btn-brand" style="margin-top:15px;" onclick="appSignup()">Submit Application</button>
+            <div style="text-align:center; margin-top:20px; color:var(--primary); font-weight:700; cursor:pointer;" onclick="toggleForm('login')">Back to Login</div>
+        </div>
+        <div id="auth-err" style="color:var(--danger); text-align:center; margin-top:10px;"></div>
+    </div>
+
+    <!-- 2. BLOCKED / PENDING SCREEN -->
+    <div id="status-guard" class="hide">
+        <i id="gd-icon" class="fa-solid fa-lock" style="font-size:4rem; color:#CFD8DC; margin-bottom:20px;"></i>
+        <h2 id="gd-title">Status Pending</h2>
+        <p id="gd-msg" style="color:#777; max-width:280px; margin:10px 0 25px;">Your profile is under verification by the admin team.</p>
+        <button class="btn btn-outline" style="width:auto; padding:10px 30px;" onclick="appLogout()">Sign Out</button>
+    </div>
+
+    <!-- 3. MAIN DASHBOARD -->
+    <div id="main-app" class="hide">
+        
+        <!-- Header -->
+        <header class="app-header">
+            <div class="flex-between">
+                <div>
+                    <div style="font-size:0.75rem; color:#888;">DELIVERY PARTNER</div>
+                    <div style="font-weight:700; font-size:1.1rem;" id="ui-name">...</div>
+                </div>
+                <div id="duty-badge" class="status-badge st-offline" onclick="toggleOnline()">
+                    <div class="led"></div> <span id="duty-txt">OFFLINE</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Stats -->
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <div class="stat-num" id="ui-earn">₹0</div>
+                    <div class="stat-lbl">Earned Today</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-num" id="ui-del">0</div>
+                    <div class="stat-lbl">Deliveries</div>
+                </div>
+            </div>
+            
+            <div id="gps-status" style="font-size:0.65rem; color:#999; margin-top:8px; text-align:right;">GPS: Initializing...</div>
+        </header>
+
+        <!-- VIEWS -->
+        <div id="view-active">
+            <div class="feed-container">
+                <h4 style="color:#888; margin-bottom:10px; font-size:0.8rem; text-transform:uppercase;">Assigned Tasks</h4>
+                <div id="list-active"></div>
+            </div>
+        </div>
+
+        <div id="view-history" class="hide">
+            <div class="feed-container">
+                <h4 style="color:#888; margin-bottom:10px; font-size:0.8rem; text-transform:uppercase;">Job History</h4>
+                <div id="list-history"></div>
+            </div>
+        </div>
+
+        <div id="view-profile" class="hide" style="padding:25px; background:white; min-height:80vh;">
+            <div class="flex" style="background:#f9f9f9; padding:20px; border-radius:15px; margin-bottom:25px;">
+                <div style="width:60px; height:60px; background:var(--primary); color:white; border-radius:50%; display:grid; place-items:center; font-size:1.5rem;">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+                <div style="margin-left:15px;">
+                    <h3 id="pf-name">Driver Name</h3>
+                    <div style="color:#666;" id="pf-veh">Veh: --</div>
+                </div>
+            </div>
+            
+            <div class="detail-box">
+                <div class="label">Official Phone</div>
+                <div style="font-weight:600;" id="pf-phone">--</div>
+            </div>
+            <div class="detail-box">
+                <div class="label">Email Address</div>
+                <div style="font-weight:600;" id="pf-email">--</div>
+            </div>
+            <div class="detail-box">
+                <div class="label">Account Status</div>
+                <div style="font-weight:600; color:var(--accent);">Approved & Active</div>
+            </div>
+
+            <button class="btn btn-danger" style="margin-top:30px;" onclick="appLogout()">Log Out System</button>
+        </div>
+
+    </div>
+
+    <!-- 4. MODAL: KUNDLI (FULL DETAILS) -->
+    <div id="kundli-modal" class="modal">
+        <div class="modal-card">
+            <!-- Header -->
+            <div class="m-header">
+                <div>
+                    <div class="label">ORDER ID</div>
+                    <h2 id="k-id">#1234</h2>
+                </div>
+                <button onclick="closeKundli()" style="background:#f1f1f1; border:none; width:35px; height:35px; border-radius:50%; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <!-- Content -->
+            <div class="m-scroll">
+                
+                <div style="display:flex; justify-content:space-between; margin-bottom:20px;">
+                    <div id="k-status" style="background:var(--primary); color:white; padding:5px 15px; border-radius:20px; font-size:0.8rem; font-weight:700;">COOKING</div>
+                    <div id="k-cod" class="tag tag-cod" style="font-size:1.2rem; display:flex; align-items:center;">₹450</div>
+                </div>
+
+                <!-- Customer -->
+                <div class="detail-box">
+                    <div class="flex-between">
+                        <div>
+                            <div class="label">CUSTOMER</div>
+                            <h3 id="k-cname">Rahul Kumar</h3>
+                        </div>
+                        <a id="k-call" href="#" class="btn btn-outline" style="width:auto; padding:10px;"><i class="fa-solid fa-phone"></i></a>
+                    </div>
+                </div>
+
+                <!-- Location -->
+                <div class="detail-box">
+                    <div class="label">DELIVERY LOCATION</div>
+                    <p id="k-addr" style="margin:5px 0 10px; line-height:1.5; color:#333;">Flat 102, Shanti Vihar...</p>
+                    <a id="k-map" href="#" target="_blank" class="btn btn-brand"><i class="fa-solid fa-diamond-turn-right"></i> Navigate (Maps)</a>
+                </div>
+
+                <!-- Items -->
+                <div class="detail-box">
+                    <div class="label">ITEMS LIST</div>
+                    <div id="k-items" style="margin-top:10px;"></div>
+                    <div id="k-note" style="margin-top:10px; font-style:italic; font-size:0.85rem; color:var(--danger);"></div>
+                </div>
+
+            </div>
+
+            <!-- Footer Action -->
+            <div class="m-footer">
+                <button id="k-act-btn" class="btn btn-success">PICK UP ORDER</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NAV BAR -->
+    <div class="nav hide" id="bottom-nav">
+        <div class="nav-link active" onclick="switchTab('active', this)">
+            <i class="fa-solid fa-motorcycle"></i> <span>Active</span>
+        </div>
+        <div class="nav-link" onclick="switchTab('history', this)">
+            <i class="fa-solid fa-clock-rotate-left"></i> <span>History</span>
+        </div>
+        <div class="nav-link" onclick="switchTab('profile', this)">
+            <i class="fa-regular fa-user"></i> <span>Profile</span>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast">Alert Message</div>
+
+    <!-- JAVASCRIPT & FIREBASE -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
+        import { getDatabase, ref, update, onValue, set, serverTimestamp, query, limitToLast } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-database.js";
+
+        // FIREBASE CONFIG (DO NOT EDIT)
+        const firebaseConfig = {
+            apiKey: "AIzaSyAn38HlPSpz7yRZUmDG7qnedplFjv3WvAE",
+            authDomain: "iskcon-food.firebaseapp.com",
+            databaseURL: "https://iskcon-food-default-rtdb.firebaseio.com",
+            projectId: "iskcon-food",
+            storageBucket: "iskcon-food.firebasestorage.app",
+            messagingSenderId: "987150159471",
+            appId: "1:987150159471:web:c5f8506191ef06d147479a"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        // GLOBAL STATE
+        let currentUser = null;
+        let driverData = null;
+        let gpsTimer = null;
+        let viewingOrder = null;
+
+        // AUTH LISTENER
+        onAuthStateChanged(auth, user => {
+            // Hide Loader once Firebase decides
+            document.getElementById('loading-screen').classList.add('hide');
+
+            if(user) {
+                currentUser = user;
+                // Keep Login hidden, Wait for Profile Load to decide Dashboard or Guard
+                document.getElementById('auth-screen').style.display = 'none';
+                loadDriverProfile(user.uid);
+            } else {
+                currentUser = null;
+                showScreen('auth-screen'); // Show Login
+            }
+        });
+
+        // 1. DATA LOADING & GUARD
+        function loadDriverProfile(uid) {
+            // Realtime listener for Profile (Admin blocking works instantly)
+            onValue(ref(db, `deliveryPartners/${uid}`), snap => {
+                const d = snap.val();
+                
+                if(!d) {
+                    // Profile Missing? Should not happen in signup flow
+                    appLogout();
+                    return;
+                }
+
+                driverData = d;
+
+                // GATEKEEPING
+                if(d.blocked) {
+                    setGuard("Blocked", "Access suspended. Contact support.", "fa-ban");
+                    return;
+                }
+                if(!d.approved) {
+                    setGuard("Verification Pending", "Admin approval required.", "fa-clock");
+                    return;
+                }
+
+                // SUCCESS: SHOW DASHBOARD
+                showScreen('main-app');
+                document.getElementById('bottom-nav').classList.remove('hide');
+                
+                // Init UI
+                renderProfileUI();
+                listenToOrders();
+                
+                // Auto GPS
+                if(d.online) startGPS(); else stopGPS();
+            });
+        }
+
+        // 2. ORDERS LISTENER
+        function listenToOrders() {
+            // Grab last 50 orders (optimize network)
+            const q = query(ref(db, 'orders'), limitToLast(50));
+            onValue(q, snap => {
+                const list = snap.val();
+                if(!list) return renderFeeds([]);
+                
+                // Filter only my orders on client side
+                const myOrders = Object.entries(list)
+                    .map(([k,v]) => ({id:k, ...v}))
+                    .filter(o => o.driverId === currentUser.uid);
+
+                renderFeeds(myOrders);
+            });
+        }
+
+        function renderFeeds(orders) {
+            const activeDiv = document.getElementById('list-active');
+            const histDiv = document.getElementById('list-history');
+            activeDiv.innerHTML = '';
+            histDiv.innerHTML = '';
+            
+            let todaysEarnings = 0;
+            let todaysCount = 0;
+
+            if(orders.length === 0) {
+                activeDiv.innerHTML = `<div style="text-align:center; padding:30px; color:#aaa;">No Active Orders</div>`;
+            }
+
+            orders.sort((a,b) => b.createdAt - a.createdAt).forEach(o => {
+                const isActive = ['pending', 'cooking', 'driver_assigned', 'picked_up', 'out_for_delivery'].includes(o.status);
+                
+                const card = createCard(o);
+                
+                if(isActive) {
+                    activeDiv.appendChild(card);
+                    // Update Detail Modal if Open
+                    if(viewingOrder && viewingOrder.id === o.id) populateModal(o);
+                } else {
+                    histDiv.appendChild(card);
+                    // Calc Earnings
+                    if(o.status === 'completed') {
+                         todaysEarnings += 40; // Static value per delivery logic
+                         todaysCount++;
+                    }
+                }
+            });
+
+            // Update Header Stats
+            document.getElementById('ui-earn').innerText = '₹' + todaysEarnings;
+            document.getElementById('ui-del').innerText = todaysCount;
+        }
+
+        function createCard(o) {
+            const el = document.createElement('div');
+            el.className = `order-card b-${o.status}`;
+            const ts = new Date(o.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+            
+            el.innerHTML = `
+                <div class="flex-between">
+                    <div class="tag">${o.status.replace(/_/g,' ').toUpperCase()}</div>
+                    <div class="tag tag-cod">₹${o.total} COD</div>
+                </div>
+                <div style="margin:10px 0;">
+                    <div style="font-weight:900; font-size:1.1rem;">#${o.id.slice(-4)}</div>
+                    <div>${o.userName}</div>
+                </div>
+                <div style="font-size:0.85rem; color:#666; display:flex; gap:5px;">
+                    <i class="fa-solid fa-location-arrow"></i> 
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%;">${o.address}</span>
+                </div>
+                <div style="position:absolute; top:18px; right:15px; color:#ccc; font-size:0.7rem;">${ts}</div>
+            `;
+            el.onclick = () => openKundli(o);
+            return el;
+        }
+
+        // 3. KUNDLI & ACTIONS
+        window.openKundli = (o) => {
+            viewingOrder = o;
+            populateModal(o);
+            document.getElementById('kundli-modal').classList.add('open');
+        }
+
+        window.closeKundli = () => {
+            document.getElementById('kundli-modal').classList.remove('open');
+            viewingOrder = null;
+        }
+
+        function populateModal(o) {
+            document.getElementById('k-id').innerText = "#" + o.id.slice(-6);
+            document.getElementById('k-status').innerText = o.status.replace(/_/g,' ').toUpperCase();
+            document.getElementById('k-cod').innerText = "₹" + o.total;
+            
+            // Customer
+            document.getElementById('k-cname').innerText = o.userName;
+            document.getElementById('k-call').href = `tel:${o.userPhone}`;
+            document.getElementById('k-addr').innerText = o.address;
+            document.getElementById('k-map').href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.address)}`;
+
+            // Items
+            const ib = document.getElementById('k-items');
+            ib.innerHTML = o.items.map(i => `<div class="flex-between" style="border-bottom:1px solid #eee; padding:5px 0; font-size:0.9rem;">
+                <span>${i.qty} x ${i.name}</span> <span>₹${i.qty*i.price}</span>
+            </div>`).join('');
+            document.getElementById('k-note').innerText = o.note ? `Note: ${o.note}` : '';
+
+            // Buttons
+            const btn = document.getElementById('k-act-btn');
+            
+            if(o.status === 'completed' || o.status === 'cancelled') {
+                btn.style.display = 'none';
+            } else {
+                btn.style.display = 'block';
+                if(o.status === 'out_for_delivery') {
+                    btn.className = "btn btn-success";
+                    btn.innerText = "CONFIRM DELIVERY & CASH";
+                    btn.onclick = () => doAction(o.id, 'completed');
+                } else if(o.status === 'picked_up') {
+                    btn.className = "btn btn-brand";
+                    btn.innerText = "START JOURNEY";
+                    btn.onclick = () => doAction(o.id, 'out_for_delivery');
+                } else {
+                    btn.className = "btn btn-brand";
+                    btn.innerText = "PICK UP ORDER";
+                    btn.onclick = () => doAction(o.id, 'picked_up');
+                }
+            }
+        }
+
+        async function doAction(oid, stat) {
+            if(!confirm("Are you sure?")) return;
+            await update(ref(db, `orders/${oid}`), { status: stat });
+            closeKundli();
+            toast("Status Updated!");
+        }
+
+        // 4. GPS
+        window.toggleOnline = () => {
+            if(!driverData) return;
+            const newVal = !driverData.online;
+            update(ref(db, `deliveryPartners/${currentUser.uid}`), { online: newVal });
+        }
+
+        function startGPS() {
+            if(gpsTimer) return;
+            document.getElementById('gps-status').innerText = "GPS: LIVE ●";
+            document.getElementById('gps-status').style.color = "var(--accent)";
+            
+            const badge = document.getElementById('duty-badge');
+            badge.className = "status-badge st-online";
+            document.getElementById('duty-txt').innerText = "ONLINE";
+
+            gpsTimer = setInterval(() => {
+                if("geolocation" in navigator) {
+                    navigator.geolocation.getCurrentPosition(p => {
+                         update(ref(db, `deliveryPartners/${currentUser.uid}/location`), {
+                            lat: p.coords.latitude, 
+                            lng: p.coords.longitude,
+                            ts: Date.now()
+                         });
+                    });
+                }
+            }, 30000); // 30 sec update
+        }
+
+        function stopGPS() {
+            if(gpsTimer) clearInterval(gpsTimer);
+            gpsTimer = null;
+            document.getElementById('gps-status').innerText = "GPS: PAUSED";
+            document.getElementById('gps-status').style.color = "#999";
+            
+            const badge = document.getElementById('duty-badge');
+            badge.className = "status-badge st-offline";
+            document.getElementById('duty-txt').innerText = "OFFLINE";
+        }
+
+        // 5. HELPER FUNCS
+        function renderProfileUI() {
+            document.getElementById('ui-name').innerText = driverData.name.split(' ')[0];
+            document.getElementById('pf-name').innerText = driverData.name;
+            document.getElementById('pf-veh').innerText = driverData.vehicleNumber;
+            document.getElementById('pf-phone').innerText = driverData.phone;
+            document.getElementById('pf-email').innerText = driverData.email;
+        }
+
+        function setGuard(t, m, i) {
+            showScreen('status-guard');
+            document.getElementById('gd-title').innerText = t;
+            document.getElementById('gd-msg').innerText = m;
+            document.getElementById('gd-icon').className = `fa-solid ${i}`;
+            document.getElementById('bottom-nav').classList.add('hide');
+        }
+
+        function showScreen(id) {
+            // Hides everything except requested
+            ['loading-screen', 'auth-screen', 'status-guard', 'main-app'].forEach(x => {
+                const el = document.getElementById(x);
+                if(x === id) {
+                    if(id === 'auth-screen') el.style.display = 'flex'; // Auth is flex
+                    else el.classList.remove('hide');
+                } else {
+                    if(x === 'auth-screen') el.style.display = 'none';
+                    else el.classList.add('hide');
+                }
+            });
+        }
+
+        // AUTH
+        window.appLogin = async () => {
+            const e = document.getElementById('l-email').value;
+            const p = document.getElementById('l-pass').value;
+            if(!e || !p) return toast("Fill credentials");
+            try { await signInWithEmailAndPassword(auth, e, p); }
+            catch(err) { document.getElementById('auth-err').innerText = err.message; }
+        }
+
+        window.appSignup = async () => {
+            // Collect fields (s-name, s-email, etc)
+            const n = document.getElementById('s-name').value;
+            const ph = document.getElementById('s-phone').value;
+            const em = document.getElementById('s-email').value;
+            const pa = document.getElementById('s-pass').value;
+            const vn = document.getElementById('s-vnum').value;
+            const pn = document.getElementById('s-pan').value;
+            
+            if(!n || !pa || !em) return toast("Missing Info");
+            
+            try {
+                const cred = await createUserWithEmailAndPassword(auth, em, pa);
+                await set(ref(db, `deliveryPartners/${cred.user.uid}`), {
+                    name: n, email: em, phone: ph, vehicleNumber: vn, panCard: pn,
+                    approved: false, blocked: false, online: false,
+                    createdAt: serverTimestamp()
+                });
+            } catch(err) { document.getElementById('auth-err').innerText = err.message; }
+        }
+
+        window.appLogout = () => signOut(auth);
+        
+        window.toggleForm = (t) => {
+            document.getElementById('frm-login').classList.toggle('hide');
+            document.getElementById('frm-signup').classList.toggle('hide');
+            document.getElementById('auth-err').innerText = "";
+        }
+
+        window.switchTab = (view, el) => {
+            ['active','history','profile'].forEach(v => document.getElementById(`view-${v}`).classList.add('hide'));
+            document.getElementById(`view-${view}`).classList.remove('hide');
+            
+            document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        window.toast = (m) => {
+            const t = document.getElementById('toast');
+            t.innerText = m;
+            t.classList.add('show');
+            setTimeout(()=>t.classList.remove('show'),3000);
+        }
+
+    </script>
+</body>
+</html>
